@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,6 +29,34 @@ import tf.dpi.model.LogChunk;
 import tf.dpi.model.LogEntry;
 
 class LogIngestionServiceTest {
+
+    @Test
+    void onDemandDateIngestionProcessesLogsWithoutChangingScheduledCheckpoint() {
+        ElasticsearchLogReader reader = mock(ElasticsearchLogReader.class);
+        LogMaskingService masking = mock(LogMaskingService.class);
+        LogChunkingService chunking = mock(LogChunkingService.class);
+        EmbeddingService embedding = mock(EmbeddingService.class);
+        CheckpointService checkpoint = mock(CheckpointService.class);
+        LocalDate date = LocalDate.parse("2026-11-20");
+        LogEntry entry = entry("service", Instant.parse("2026-11-20T12:00:00Z"));
+        when(reader.readLogsForDate(date, "logstash-2026.11.20", "@timestamp"))
+                .thenReturn(List.of(entry));
+        when(masking.mask(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(chunking.chunk(anyList())).thenReturn(List.of(
+                new LogChunk(null, "service", entry.getTimestamp(), entry.getMessage())));
+        doAnswer(invocation -> invocation.getArgument(0))
+                .when(chunking).storeChunks(anyList());
+
+        LogIngestionService service =
+                new LogIngestionService(reader, masking, chunking, embedding, checkpoint, 10, 1);
+
+        assertEquals(1, service.ingestLogsForDate(date, "logstash-2026.11.20", "@timestamp"));
+
+        verify(reader).readLogsForDate(date, "logstash-2026.11.20", "@timestamp");
+        verify(checkpoint, never()).getLastTimestamp();
+        verify(checkpoint, never()).update(org.mockito.ArgumentMatchers.any());
+        verify(embedding).embedBatch(anyList());
+    }
 
     @Test
     void overlapsMaskingWithChunkingAndUpdatesCheckpointAfterSaving() throws Exception {

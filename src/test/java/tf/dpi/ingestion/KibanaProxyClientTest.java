@@ -55,7 +55,7 @@ class KibanaProxyClientTest {
             Instant end = Instant.parse("2026-06-18T00:00:00Z");
 
             List<JsonNode> result = client.fetchLogs(
-                    "niraqa1.ida.auth_transaction", "request_dtimes", start, end, "", 1000);
+                    "niraqa1.ida.auth_transaction", "cr_dtimes", start, end, "", 1000);
 
             assertEquals(1, result.size());
             assertEquals(List.of(
@@ -64,10 +64,10 @@ class KibanaProxyClientTest {
                     "POST /_search",
                     "DELETE /_pit"), paths);
             JsonNode range = searches.get(0).path("query").path("bool").path("filter").get(0)
-                    .path("range").path("request_dtimes");
+                    .path("range").path("cr_dtimes");
             assertEquals(start.toString(), range.path("gte").asText());
             assertEquals(end.toString(), range.path("lt").asText());
-            assertEquals("request_dtimes", searches.get(0).path("sort").get(0).fieldNames().next());
+            assertEquals("cr_dtimes", searches.get(0).path("sort").get(0).fieldNames().next());
             assertTrue(searches.get(1).has("search_after"));
         } finally {
             server.stop(0);
@@ -98,7 +98,7 @@ class KibanaProxyClientTest {
         try {
             List<JsonNode> result = client(server).fetchLogs(
                     "niraqa1.ida.auth_transaction",
-                    "request_dtimes",
+                    "cr_dtimes",
                     Instant.parse("2026-06-17T00:00:00Z"),
                     Instant.parse("2026-06-18T00:00:00Z"),
                     null,

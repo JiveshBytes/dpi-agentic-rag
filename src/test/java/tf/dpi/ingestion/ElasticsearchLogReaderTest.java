@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -68,5 +69,26 @@ class ElasticsearchLogReaderTest {
         assertEquals(1, result.size());
         assertEquals("print", result.get(0).getServiceName());
         assertEquals(source.toString(), result.get(0).getMessage());
+    }
+
+    @Test
+    void readsDateFromTheRequestedDailyIndexUsingUtcDayBounds() throws Exception {
+        KibanaProxyClient kibana = org.mockito.Mockito.mock(KibanaProxyClient.class);
+        Instant start = Instant.parse("2026-11-20T00:00:00Z");
+        Instant end = Instant.parse("2026-11-21T00:00:00Z");
+        JsonNode source = objectMapper.readTree("""
+                {"@timestamp":"2026-11-20T23:59:59Z","message":"daily log"}
+                """);
+        when(kibana.fetchLogs("logstash-2026.11.20", "@timestamp", start, end, "", 200))
+                .thenReturn(List.of(source));
+        ElasticsearchLogReader reader =
+                new ElasticsearchLogReader(kibana, objectMapper, "unused", "unused", "", 200);
+
+        var result = reader.readLogsForDate(
+                LocalDate.parse("2026-11-20"), "logstash-2026.11.20", "@timestamp");
+
+        assertEquals(1, result.size());
+        assertEquals(Instant.parse("2026-11-20T23:59:59Z"), result.get(0).getTimestamp());
+        verify(kibana).fetchLogs("logstash-2026.11.20", "@timestamp", start, end, "", 200);
     }
 }

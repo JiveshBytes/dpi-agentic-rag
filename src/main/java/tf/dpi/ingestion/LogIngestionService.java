@@ -1,6 +1,7 @@
 package tf.dpi.ingestion;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -75,13 +76,28 @@ public class LogIngestionService {
                 .max(Instant::compareTo)
                 .orElse(null);
 
+        processLogs(logs);
+        if (latestTimestamp != null) {
+            checkpointService.update(latestTimestamp);
+        }
+    }
+
+    public int ingestLogsForDate(LocalDate date, String index, String timeField) {
+        log.info("Ingesting logs for {} from index {}", date, index);
+        List<LogEntry> logs = logReader.readLogsForDate(date, index, timeField);
+        log.info("Read {} raw logs from Elasticsearch index {}", logs.size(), index);
+        processLogs(logs);
+        return logs.size();
+    }
+
+    private void processLogs(List<LogEntry> logs) {
+        if (logs.isEmpty()) {
+            return;
+        }
         List<List<LogEntry>> batches = createTraceSafeBatches(logs);
         log.info("Processing {} log entries in {} bounded pipeline batches",
                 logs.size(), batches.size());
         runPipeline(batches);
-        if (latestTimestamp != null) {
-            checkpointService.update(latestTimestamp);
-        }
     }
 
     private void runPipeline(List<List<LogEntry>> batches) {

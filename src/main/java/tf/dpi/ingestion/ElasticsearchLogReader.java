@@ -3,6 +3,8 @@ package tf.dpi.ingestion;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -35,7 +37,7 @@ public class ElasticsearchLogReader {
             KibanaProxyClient kibana,
             ObjectMapper objectMapper,
             @Value("${mosip.elasticsearch.index:niraqa1.ida.auth_transaction}") String index,
-            @Value("${mosip.elasticsearch.time-field:request_dtimes}") String timeField,
+            @Value("${mosip.elasticsearch.time-field:cr_dtimes}") String timeField,
             @Value("${mosip.elasticsearch.query:}") String query,
             @Value("${mosip.elasticsearch.page-size:500}") int pageSize) {
         this.kibana = kibana;
@@ -47,11 +49,18 @@ public class ElasticsearchLogReader {
     }
 
     public List<LogEntry> readLogsAfter(Instant since) {
-        log.debug("Reading logs after {}", since);
         Instant start = since == null ? Instant.EPOCH : since;
         Instant end = Instant.now();
         if (!start.isBefore(end)) {
             return List.of();
+        }
+        return readLogs(index, timeField, start, end);
+    }
+
+    public List<LogEntry> readLogs(String index, String timeField, Instant start, Instant end) {
+        log.debug("Reading logs from index {} between {} and {}", index, start, end);
+        if (start == null || end == null || !start.isBefore(end)) {
+            throw new IllegalArgumentException("Log fetch start must be before its end.");
         }
         try {
             List<JsonNode> sources = kibana.fetchLogs(index, timeField, start, end, query, pageSize);
@@ -67,6 +76,12 @@ public class ElasticsearchLogReader {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while reading logs from Kibana.", ex);
         }
+    }
+
+    public List<LogEntry> readLogsForDate(LocalDate date, String index, String timeField) {
+        Instant start = date.atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant end = date.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        return readLogs(index, timeField, start, end);
     }
 
     private LogEntry toLogEntry(JsonNode source) {

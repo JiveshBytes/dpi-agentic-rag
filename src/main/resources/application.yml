@@ -47,13 +47,15 @@ mosip:
   stage: ${MOSIP_STAGE:local}
   elasticsearch:
     hosts: http://localhost:9200
-    kibana-url: ${KIBANA_URL:https://kibana.niraqa1.idencode.link}
+    kibana-url: ${KIBANA_URL:https://kibana.nsis.nira.go.ug}
     kibana-space: ${KIBANA_SPACE:}
     api-key: ${KIBANA_API_KEY:}
     username: ${KIBANA_USER:elastic}
     password: ${KIBANA_PASSWORD:elastic@123}
-    index: ${KIBANA_INDEX:niraqa1.ida.auth_transaction}
-    time-field: ${KIBANA_TIME_FIELD:request_dtimes}
+    index: ${KIBANA_INDEX:prod.master.zone}
+    time-field: ${KIBANA_TIME_FIELD:cr_dtimes}
+    daily-index-prefix: ${KIBANA_DAILY_INDEX_PREFIX:logstash-}
+    daily-time-field: ${KIBANA_DAILY_TIME_FIELD:@timestamp}
     query: ${KIBANA_QUERY:}
     page-size: ${KIBANA_PAGE_SIZE:500}
     connection-timeout: 30000
