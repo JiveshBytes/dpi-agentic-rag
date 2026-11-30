@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -17,20 +19,42 @@ import org.springframework.web.server.ResponseStatusException;
 class OnDemandLogIngestionControllerTest {
 
     @Test
-    void mapsDateToItsDailyIndexAndStartsIngestion() {
+    void mapsInclusiveDateRangeToDailyIndicesAndStartsIngestion() {
         LogIngestionService ingestionService = mock(LogIngestionService.class);
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        when(ingestionService.ingestLogsForDate(today, "logstash-" + today.toString().replace('-', '.'),
-                "@timestamp")).thenReturn(12);
+        LocalDate start = LocalDate.parse("2026-11-20");
+        LocalDate end = LocalDate.parse("2026-11-23");
+        when(ingestionService.ingestLogsForDateRange(start, end, "logstash-", "@timestamp"))
+                .thenReturn(new LogIngestionService.RangeIngestionResult(
+                        12L, List.of("logstash-2026.11.20"), Map.of("logstash-2026.11.21", "RUNNING")));
         OnDemandLogIngestionController controller =
                 new OnDemandLogIngestionController(ingestionService, "logstash-", "@timestamp");
 
-        var response = controller.ingest(today);
+        var response = controller.ingest(null, start, end);
 
-        assertEquals(today, response.date());
-        assertEquals("logstash-" + today.toString().replace('-', '.'), response.index());
+        assertEquals(start, response.startDate());
+        assertEquals(end, response.endDate());
+        assertEquals(List.of("logstash-2026.11.20", "logstash-2026.11.21",
+                "logstash-2026.11.22", "logstash-2026.11.23"), response.indices());
         assertEquals(12, response.logsFetched());
-        verify(ingestionService).ingestLogsForDate(today, response.index(), "@timestamp");
+        assertEquals(List.of("logstash-2026.11.20"), response.processedIndices());
+        assertEquals(Map.of("logstash-2026.11.21", "RUNNING"), response.skippedIndices());
+        verify(ingestionService).ingestLogsForDateRange(start, end, "logstash-", "@timestamp");
+    }
+
+    @Test
+    void keepsSingleDateRequestCompatible() {
+        LogIngestionService ingestionService = mock(LogIngestionService.class);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        when(ingestionService.ingestLogsForDateRange(today, today, "logstash-", "@timestamp"))
+                .thenReturn(new LogIngestionService.RangeIngestionResult(0L, List.of(), Map.of()));
+        OnDemandLogIngestionController controller =
+                new OnDemandLogIngestionController(ingestionService, "logstash-", "@timestamp");
+
+        var response = controller.ingest(today, null, null);
+
+        assertEquals(today, response.startDate());
+        assertEquals(today, response.endDate());
+        verify(ingestionService).ingestLogsForDateRange(today, today, "logstash-", "@timestamp");
     }
 
     @Test
@@ -38,21 +62,25 @@ class OnDemandLogIngestionControllerTest {
         LocalDate today = LocalDate.parse("2026-11-26");
 
         assertDoesNotThrow(() ->
-                OnDemandLogIngestionController.validateDate(today, today));
+                OnDemandLogIngestionController.validateDateRange(today, today, today));
         assertDoesNotThrow(() ->
-                OnDemandLogIngestionController.validateDate(today.minusDays(29), today));
+                OnDemandLogIngestionController.validateDateRange(today.minusDays(29), today, today));
     }
 
     @Test
-    void rejectsDatesOutsideTheTwentyNineDayWindow() {
+    void rejectsRangesOutsideTheTwentyNineDayWindowOrInReverseOrder() {
         LocalDate today = LocalDate.parse("2026-11-26");
 
         ResponseStatusException tooOld = assertThrows(ResponseStatusException.class,
-                () -> OnDemandLogIngestionController.validateDate(today.minusDays(30), today));
+                () -> OnDemandLogIngestionController.validateDateRange(
+                        today.minusDays(30), today.minusDays(30), today));
         ResponseStatusException future = assertThrows(ResponseStatusException.class,
-                () -> OnDemandLogIngestionController.validateDate(today.plusDays(1), today));
+                () -> OnDemandLogIngestionController.validateDateRange(today, today.plusDays(1), today));
+        ResponseStatusException reversed = assertThrows(ResponseStatusException.class,
+                () -> OnDemandLogIngestionController.validateDateRange(today, today.minusDays(1), today));
 
         assertEquals(HttpStatus.BAD_REQUEST, tooOld.getStatusCode());
         assertEquals(HttpStatus.BAD_REQUEST, future.getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, reversed.getStatusCode());
     }
 }

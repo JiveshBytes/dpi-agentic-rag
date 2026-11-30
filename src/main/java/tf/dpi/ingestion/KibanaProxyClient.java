@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.function.Consumer;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -129,6 +130,89 @@ public class KibanaProxyClient {
                 } else {
                     Thread.currentThread().interrupt();
                     throw (InterruptedException) closeFailure;
+                }
+            }
+        }
+    }
+
+    public void streamLogsWithScroll(
+            String indices,
+            String timeField,
+            Instant start,
+            Instant end,
+            String query,
+            int pageSize,
+            Consumer<List<JsonNode>> pageConsumer) throws IOException, InterruptedException {
+        if (indices == null || indices.isBlank()) {
+            throw new IllegalArgumentException("Elasticsearch index pattern must not be blank.");
+        }
+        if (timeField == null || timeField.isBlank()) {
+            throw new IllegalArgumentException("Elasticsearch time field must not be blank.");
+        }
+        if (start == null || end == null || !start.isBefore(end)) {
+            throw new IllegalArgumentException("Log fetch start must be before its end.");
+        }
+        if (pageSize < 1) {
+            throw new IllegalArgumentException("Elasticsearch page size must be at least one.");
+        }
+        if (pageConsumer == null) {
+            throw new IllegalArgumentException("A log page consumer is required.");
+        }
+
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("size", pageSize);
+        body.putArray("sort").add("_doc");
+        addFilters(body, timeField, start, end, query);
+
+        JsonNode response = request("POST",
+                "/" + indices + "/_search?scroll=5m&ignore_unavailable=true", body);
+        String scrollId = response.path("_scroll_id").asText(null);
+        Throwable fetchFailure = null;
+        try {
+            while (true) {
+                JsonNode hits = response.path("hits").path("hits");
+                if (!hits.isArray() || hits.isEmpty()) {
+                    break;
+                }
+
+                List<JsonNode> sources = new ArrayList<>(hits.size());
+                for (JsonNode hit : hits) {
+                    JsonNode source = hit.get("_source");
+                    if (source != null && source.isObject()) {
+                        sources.add(source);
+                    }
+                }
+                if (!sources.isEmpty()) {
+                    pageConsumer.accept(List.copyOf(sources));
+                }
+                if (scrollId == null || scrollId.isBlank()) {
+                    throw new IOException("Elasticsearch scroll response omitted the scroll ID.");
+                }
+
+                ObjectNode nextPage = objectMapper.createObjectNode();
+                nextPage.put("scroll", "5m");
+                nextPage.put("scroll_id", scrollId);
+                response = request("POST", "/_search/scroll", nextPage);
+                scrollId = response.path("_scroll_id").asText(scrollId);
+            }
+        } catch (IOException | InterruptedException | RuntimeException ex) {
+            fetchFailure = ex;
+            throw ex;
+        } finally {
+            if (scrollId != null && !scrollId.isBlank()) {
+                try {
+                    ObjectNode closeBody = objectMapper.createObjectNode();
+                    closeBody.putArray("scroll_id").add(scrollId);
+                    request("DELETE", "/_search/scroll", closeBody);
+                } catch (IOException | InterruptedException closeFailure) {
+                    if (fetchFailure != null) {
+                        fetchFailure.addSuppressed(closeFailure);
+                    } else if (closeFailure instanceof IOException ioException) {
+                        throw ioException;
+                    } else {
+                        Thread.currentThread().interrupt();
+                        throw (InterruptedException) closeFailure;
+                    }
                 }
             }
         }

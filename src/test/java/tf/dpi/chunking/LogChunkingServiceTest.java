@@ -43,6 +43,25 @@ class LogChunkingServiceTest {
     }
 
     @Test
+    void onDemandChunksUseTheDailyElasticsearchIndex() {
+        LogChunkingService service = new LogChunkingService(
+                new MetadataBasedSegmenter(),
+                new TraceBasedCorrelator(),
+                new TimeWindowGrouper(),
+                new StackTraceProcessor(new StructureAwareChunker(512, "test", "scheduled-index")),
+                mock(LogChunkRepository.class));
+        Instant timestamp = Instant.parse("2026-11-20T06:00:00Z");
+
+        List<LogChunk> chunks = service.chunk(List.of(
+                new LogEntry("trace-1", null, "gateway", "INFO", timestamp,
+                        "on-demand log", null, null, Map.of())),
+                "logstash-2026.11.20");
+
+        assertEquals(1, chunks.size());
+        assertEquals("logstash-2026.11.20", chunks.get(0).getSourceIndex());
+    }
+
+    @Test
     void doesNotCallRepositoryForEmptyInput() {
         LogChunkRepository repository = mock(LogChunkRepository.class);
         LogChunkingService service = new LogChunkingService(

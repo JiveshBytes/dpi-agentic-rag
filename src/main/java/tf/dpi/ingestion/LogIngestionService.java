@@ -2,6 +2,7 @@ package tf.dpi.ingestion;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -31,6 +32,7 @@ import tf.dpi.model.LogEntry;
 public class LogIngestionService {
 
     private static final Logger log = LoggerFactory.getLogger(LogIngestionService.class);
+    private static final DateTimeFormatter DAILY_INDEX_DATE = DateTimeFormatter.ofPattern("uuuu.MM.dd");
 
     private final ElasticsearchLogReader logReader;
     private final LogMaskingService maskingService;
@@ -82,12 +84,43 @@ public class LogIngestionService {
         }
     }
 
-    public int ingestLogsForDate(LocalDate date, String index, String timeField) {
-        log.info("Ingesting logs for {} from index {}", date, index);
-        List<LogEntry> logs = logReader.readLogsForDate(date, index, timeField);
-        log.info("Read {} raw logs from Elasticsearch index {}", logs.size(), index);
-        processLogs(logs);
-        return logs.size();
+    public RangeIngestionResult ingestLogsForDateRange(
+            LocalDate startDate, LocalDate endDate, String indexPrefix, String timeField) {
+        log.info("Ingesting logs from {} through {} using daily indices with prefix {}",
+                startDate, endDate, indexPrefix);
+        long totalLogsFetched = 0;
+        List<String> processedIndices = new ArrayList<>();
+        Map<String, String> skippedIndices = new LinkedHashMap<>();
+        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+            String index = indexPrefix + DAILY_INDEX_DATE.format(date);
+            CheckpointService.DailyIndexClaim claim = checkpointService.claimDailyIndex(index);
+            if (claim != CheckpointService.DailyIndexClaim.CLAIMED) {
+                skippedIndices.put(index, claim.name());
+                log.info("Skipping on-demand index {} with checkpoint status {}", index, claim);
+                continue;
+            }
+
+            try {
+                long dayLogsFetched;
+                try (PipelineRunner pipeline = new PipelineRunner(index)) {
+                    dayLogsFetched = logReader.streamLogsForDateRange(
+                            date, date, indexPrefix, timeField, pipeline::processLogs);
+                    pipeline.complete();
+                }
+                checkpointService.completeDailyIndex(index);
+                totalLogsFetched += dayLogsFetched;
+                processedIndices.add(index);
+            } catch (RuntimeException ex) {
+                try {
+                    checkpointService.failDailyIndex(index);
+                } catch (RuntimeException checkpointFailure) {
+                    ex.addSuppressed(checkpointFailure);
+                }
+                throw ex;
+            }
+        }
+        return new RangeIngestionResult(
+                totalLogsFetched, List.copyOf(processedIndices), Map.copyOf(skippedIndices));
     }
 
     private void processLogs(List<LogEntry> logs) {
@@ -101,54 +134,9 @@ public class LogIngestionService {
     }
 
     private void runPipeline(List<List<LogEntry>> batches) {
-        ExecutorService maskingExecutor = Executors.newSingleThreadExecutor();
-        ExecutorService chunkingExecutor = Executors.newSingleThreadExecutor();
-        ExecutorService storageExecutor = Executors.newSingleThreadExecutor();
-        ExecutorService embeddingExecutor = Executors.newSingleThreadExecutor();
-        ArrayDeque<CompletableFuture<List<LogChunk>>> inFlight = new ArrayDeque<>();
-        boolean succeeded = false;
-        try {
-            for (int batchIndex = 0; batchIndex < batches.size(); batchIndex++) {
-                List<LogEntry> batch = batches.get(batchIndex);
-                int batchNumber = batchIndex + 1;
-                CompletableFuture<List<LogChunk>> future = CompletableFuture
-                        .supplyAsync(() -> {
-                            List<LogEntry> masked = maskingService.mask(batch);
-                            log.info("Pipeline batch {}/{} masked {} entries",
-                                    batchNumber, batches.size(), masked.size());
-                            return masked;
-                        }, maskingExecutor)
-                        .thenApplyAsync(masked -> {
-                            List<LogChunk> chunks = chunkingService.chunk(masked);
-                            log.info("Pipeline batch {}/{} produced {} chunks",
-                                    batchNumber, batches.size(), chunks.size());
-                            return chunks;
-                        }, chunkingExecutor)
-                        .thenApplyAsync(chunks -> {
-                            List<LogChunk> saved = chunkingService.storeChunks(chunks);
-                            log.info("Pipeline batch {}/{} saved {} chunks",
-                                    batchNumber, batches.size(), saved.size());
-                            return saved;
-                        }, storageExecutor)
-                        .thenApplyAsync(saved -> embedSavedChunks(saved, batchNumber, batches.size()),
-                                embeddingExecutor);
-                inFlight.addLast(future);
-                if (inFlight.size() >= maxInFlightBatches) {
-                    await(inFlight.removeFirst());
-                }
-            }
-            while (!inFlight.isEmpty()) {
-                await(inFlight.removeFirst());
-            }
-            succeeded = true;
-        } catch (RuntimeException ex) {
-            inFlight.forEach(future -> future.cancel(true));
-            throw ex;
-        } finally {
-            shutdown(maskingExecutor, succeeded);
-            shutdown(chunkingExecutor, succeeded);
-            shutdown(storageExecutor, succeeded);
-            shutdown(embeddingExecutor, succeeded);
+        try (PipelineRunner pipeline = new PipelineRunner()) {
+            pipeline.processBatches(batches);
+            pipeline.complete();
         }
     }
 
@@ -228,5 +216,92 @@ public class LogIngestionService {
         return batches;
     }
 
+    private final class PipelineRunner implements AutoCloseable {
+        private final String sourceIndex;
+        private final ExecutorService maskingExecutor = Executors.newSingleThreadExecutor();
+        private final ExecutorService chunkingExecutor = Executors.newSingleThreadExecutor();
+        private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor();
+        private final ExecutorService embeddingExecutor = Executors.newSingleThreadExecutor();
+        private final ArrayDeque<CompletableFuture<List<LogChunk>>> inFlight = new ArrayDeque<>();
+        private boolean succeeded;
+
+        private PipelineRunner() {
+            this(null);
+        }
+
+        private PipelineRunner(String sourceIndex) {
+            this.sourceIndex = sourceIndex;
+        }
+
+        private void processLogs(List<LogEntry> logs) {
+            if (logs.isEmpty()) {
+                return;
+            }
+            processBatches(createTraceSafeBatches(logs));
+        }
+
+        private void processBatches(List<List<LogEntry>> batches) {
+            try {
+                for (int batchIndex = 0; batchIndex < batches.size(); batchIndex++) {
+                    List<LogEntry> batch = batches.get(batchIndex);
+                    int batchNumber = batchIndex + 1;
+                    CompletableFuture<List<LogChunk>> future = CompletableFuture
+                            .supplyAsync(() -> {
+                                List<LogEntry> masked = maskingService.mask(batch);
+                                log.info("Pipeline batch {} masked {} entries", batchNumber, masked.size());
+                                return masked;
+                            }, maskingExecutor)
+                            .thenApplyAsync(masked -> {
+                                List<LogChunk> chunks = sourceIndex == null
+                                        ? chunkingService.chunk(masked)
+                                        : chunkingService.chunk(masked, sourceIndex);
+                                log.info("Pipeline batch {} produced {} chunks", batchNumber, chunks.size());
+                                return chunks;
+                            }, chunkingExecutor)
+                            .thenApplyAsync(chunks -> {
+                                List<LogChunk> saved = chunkingService.storeChunks(chunks);
+                                log.info("Pipeline batch {} saved {} chunks", batchNumber, saved.size());
+                                return saved;
+                            }, storageExecutor)
+                            .thenApplyAsync(saved -> embedSavedChunks(saved, batchNumber, batches.size()),
+                                    embeddingExecutor);
+                    inFlight.addLast(future);
+                    if (inFlight.size() >= maxInFlightBatches) {
+                        await(inFlight.removeFirst());
+                    }
+                }
+            } catch (RuntimeException ex) {
+                inFlight.forEach(future -> future.cancel(true));
+                throw ex;
+            }
+        }
+
+        private void complete() {
+            try {
+                while (!inFlight.isEmpty()) {
+                    await(inFlight.removeFirst());
+                }
+                succeeded = true;
+            } catch (RuntimeException ex) {
+                inFlight.forEach(future -> future.cancel(true));
+                throw ex;
+            }
+        }
+
+        @Override
+        public void close() {
+            if (!succeeded) {
+                inFlight.forEach(future -> future.cancel(true));
+            }
+            shutdown(maskingExecutor, succeeded);
+            shutdown(chunkingExecutor, succeeded);
+            shutdown(storageExecutor, succeeded);
+            shutdown(embeddingExecutor, succeeded);
+        }
+    }
+
     private record BatchKey(String traceId, String serviceName) {}
+
+    public record RangeIngestionResult(
+            long logsFetched, List<String> processedIndices, Map<String, String> skippedIndices) {}
 }

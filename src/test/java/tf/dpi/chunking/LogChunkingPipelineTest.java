@@ -2,6 +2,7 @@ package tf.dpi.chunking;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -98,6 +99,18 @@ class LogChunkingPipelineTest {
 
         assertEquals("NORMAL", normal.getChunkType());
         assertEquals("ERROR", error.getChunkType());
+    }
+
+    @Test
+    void preservesUnknownSourceLevelInTextWithoutStoringItAsSeverity() {
+        Instant timestamp = Instant.parse("2026-11-17T01:00:00Z");
+        StructureAwareChunker chunker = new StructureAwareChunker(512, "test");
+
+        LogChunk chunk = chunker.chunkSegment(new LogSegment("api", "trace-access",
+                List.of(entry("trace-access", "api", "ACCESS", timestamp, "user accessed resource")))).get(0);
+
+        assertNull(chunk.getLogLevel());
+        assertTrue(chunk.getChunkText().contains("ACCESS user accessed resource"));
     }
 
     private static LogEntry entry(String traceId, String service, String level, Instant timestamp, String message) {

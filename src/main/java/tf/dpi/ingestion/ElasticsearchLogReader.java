@@ -1,19 +1,21 @@
 package tf.dpi.ingestion;
 
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import tf.dpi.model.LogEntry;
@@ -25,6 +27,7 @@ import tf.dpi.model.LogEntry;
 public class ElasticsearchLogReader {
 
     private static final Logger log = LoggerFactory.getLogger(ElasticsearchLogReader.class);
+    private static final DateTimeFormatter DAILY_INDEX_DATE = DateTimeFormatter.ofPattern("uuuu.MM.dd");
 
     private final KibanaProxyClient kibana;
     private final ObjectMapper objectMapper;
@@ -82,6 +85,50 @@ public class ElasticsearchLogReader {
         Instant start = date.atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant end = date.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
         return readLogs(index, timeField, start, end);
+    }
+
+    public long streamLogsForDateRange(
+            LocalDate startDate,
+            LocalDate endDate,
+            String indexPrefix,
+            String timeField,
+            Consumer<List<LogEntry>> pageConsumer) {
+        if (startDate == null || endDate == null || endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException("Log fetch end date must be on or after its start date.");
+        }
+        if (indexPrefix == null || indexPrefix.isBlank()) {
+            throw new IllegalArgumentException("Daily Elasticsearch index prefix must not be blank.");
+        }
+
+        String indices = startDate.datesUntil(endDate.plusDays(1))
+                .map(date -> indexPrefix + DAILY_INDEX_DATE.format(date))
+                .collect(java.util.stream.Collectors.joining(","));
+        Instant start = startDate.atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant end = endDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        long[] count = {0};
+        try {
+            kibana.streamLogsWithScroll(indices, timeField, start, end, query, pageSize, sources -> {
+                List<LogEntry> entries = sources.stream()
+                        .map(this::toLogEntry)
+                        .filter(entry -> entry != null)
+                        .toList();
+                if (!entries.isEmpty()) {
+                    long previousCount = count[0];
+                    count[0] += entries.size();
+                    pageConsumer.accept(entries);
+                    if (count[0] / 50_000 > previousCount / 50_000) {
+                        log.info("Mapped and queued {} log entries from daily indices", count[0]);
+                    }
+                }
+            });
+            log.info("Mapped {} Kibana documents to log entries across indices {}", count[0], indices);
+            return count[0];
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not read logs from Kibana for indices " + indices, ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while reading logs from Kibana.", ex);
+        }
     }
 
     private LogEntry toLogEntry(JsonNode source) {

@@ -10,11 +10,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -31,7 +33,7 @@ import tf.dpi.model.LogEntry;
 class LogIngestionServiceTest {
 
     @Test
-    void onDemandDateIngestionProcessesLogsWithoutChangingScheduledCheckpoint() {
+    void onDemandDateRangeStreamsLogsWithoutChangingScheduledCheckpoint() {
         ElasticsearchLogReader reader = mock(ElasticsearchLogReader.class);
         LogMaskingService masking = mock(LogMaskingService.class);
         LogChunkingService chunking = mock(LogChunkingService.class);
@@ -39,10 +41,20 @@ class LogIngestionServiceTest {
         CheckpointService checkpoint = mock(CheckpointService.class);
         LocalDate date = LocalDate.parse("2026-11-20");
         LogEntry entry = entry("service", Instant.parse("2026-11-20T12:00:00Z"));
-        when(reader.readLogsForDate(date, "logstash-2026.11.20", "@timestamp"))
-                .thenReturn(List.of(entry));
+        when(checkpoint.claimDailyIndex("logstash-2026.11.20"))
+                .thenReturn(CheckpointService.DailyIndexClaim.CLAIMED);
+        doAnswer(invocation -> {
+            java.util.function.Consumer<List<LogEntry>> consumer = invocation.getArgument(4);
+            consumer.accept(List.of(entry));
+            return 1L;
+        }).when(reader).streamLogsForDateRange(
+                org.mockito.ArgumentMatchers.eq(date),
+                org.mockito.ArgumentMatchers.eq(date),
+                org.mockito.ArgumentMatchers.eq("logstash-"),
+                org.mockito.ArgumentMatchers.eq("@timestamp"),
+                org.mockito.ArgumentMatchers.any());
         when(masking.mask(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(chunking.chunk(anyList())).thenReturn(List.of(
+        when(chunking.chunk(anyList(), org.mockito.ArgumentMatchers.eq("logstash-2026.11.20"))).thenReturn(List.of(
                 new LogChunk(null, "service", entry.getTimestamp(), entry.getMessage())));
         doAnswer(invocation -> invocation.getArgument(0))
                 .when(chunking).storeChunks(anyList());
@@ -50,12 +62,120 @@ class LogIngestionServiceTest {
         LogIngestionService service =
                 new LogIngestionService(reader, masking, chunking, embedding, checkpoint, 10, 1);
 
-        assertEquals(1, service.ingestLogsForDate(date, "logstash-2026.11.20", "@timestamp"));
+        LogIngestionService.RangeIngestionResult result =
+                service.ingestLogsForDateRange(date, date, "logstash-", "@timestamp");
 
-        verify(reader).readLogsForDate(date, "logstash-2026.11.20", "@timestamp");
+        assertEquals(1L, result.logsFetched());
+        assertEquals(List.of("logstash-2026.11.20"), result.processedIndices());
+        verify(checkpoint).completeDailyIndex("logstash-2026.11.20");
+        verify(reader).streamLogsForDateRange(
+                org.mockito.ArgumentMatchers.eq(date),
+                org.mockito.ArgumentMatchers.eq(date),
+                org.mockito.ArgumentMatchers.eq("logstash-"),
+                org.mockito.ArgumentMatchers.eq("@timestamp"),
+                org.mockito.ArgumentMatchers.any());
         verify(checkpoint, never()).getLastTimestamp();
         verify(checkpoint, never()).update(org.mockito.ArgumentMatchers.any());
         verify(embedding).embedBatch(anyList());
+        verify(chunking).chunk(anyList(), org.mockito.ArgumentMatchers.eq("logstash-2026.11.20"));
+    }
+
+    @Test
+    void skipsDailyIndicesAlreadyClaimedByAnOverlappingRequest() {
+        ElasticsearchLogReader reader = mock(ElasticsearchLogReader.class);
+        LogMaskingService masking = mock(LogMaskingService.class);
+        LogChunkingService chunking = mock(LogChunkingService.class);
+        EmbeddingService embedding = mock(EmbeddingService.class);
+        CheckpointService checkpoint = mock(CheckpointService.class);
+        Set<String> completed = new java.util.HashSet<>();
+        when(checkpoint.claimDailyIndex(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(invocation -> completed.contains(invocation.getArgument(0))
+                        ? CheckpointService.DailyIndexClaim.COMPLETED
+                        : CheckpointService.DailyIndexClaim.CLAIMED);
+        doAnswer(invocation -> {
+            completed.add(invocation.getArgument(0));
+            return null;
+        }).when(checkpoint).completeDailyIndex(org.mockito.ArgumentMatchers.anyString());
+        LogIngestionService service =
+                new LogIngestionService(reader, masking, chunking, embedding, checkpoint, 10, 1);
+
+        service.ingestLogsForDateRange(
+                LocalDate.parse("2026-11-20"), LocalDate.parse("2026-11-24"), "logstash-", "@timestamp");
+        LogIngestionService.RangeIngestionResult overlapping =
+                service.ingestLogsForDateRange(
+                        LocalDate.parse("2026-11-18"), LocalDate.parse("2026-11-22"),
+                        "logstash-", "@timestamp");
+
+        assertEquals(List.of("logstash-2026.11.18", "logstash-2026.11.19"),
+                overlapping.processedIndices());
+        assertEquals(Map.of(
+                "logstash-2026.11.20", "COMPLETED",
+                "logstash-2026.11.21", "COMPLETED",
+                "logstash-2026.11.22", "COMPLETED"), overlapping.skippedIndices());
+        verify(reader, org.mockito.Mockito.times(7)).streamLogsForDateRange(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("logstash-"),
+                org.mockito.ArgumentMatchers.eq("@timestamp"),
+                org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void doesNotFetchIndicesCurrentlyRunningOrMarkedFailed() {
+        ElasticsearchLogReader reader = mock(ElasticsearchLogReader.class);
+        CheckpointService checkpoint = org.mockito.Mockito.mock(CheckpointService.class);
+        LogIngestionService service = new LogIngestionService(
+                reader, mock(LogMaskingService.class), mock(LogChunkingService.class),
+                mock(EmbeddingService.class), checkpoint, 10, 1);
+        when(checkpoint.claimDailyIndex("logstash-2026.11.20"))
+                .thenReturn(CheckpointService.DailyIndexClaim.RUNNING);
+        when(checkpoint.claimDailyIndex("logstash-2026.11.21"))
+                .thenReturn(CheckpointService.DailyIndexClaim.FAILED);
+
+        LogIngestionService.RangeIngestionResult result = service.ingestLogsForDateRange(
+                LocalDate.parse("2026-11-20"), LocalDate.parse("2026-11-21"),
+                "logstash-", "@timestamp");
+
+        assertEquals(0L, result.logsFetched());
+        assertEquals(Map.of(
+                "logstash-2026.11.20", "RUNNING",
+                "logstash-2026.11.21", "FAILED"), result.skippedIndices());
+        verify(reader, never()).streamLogsForDateRange(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void marksDailyIndexFailedWhenItsFetchOrPipelineFails() {
+        ElasticsearchLogReader reader = mock(ElasticsearchLogReader.class);
+        CheckpointService checkpoint = mock(CheckpointService.class);
+        when(checkpoint.claimDailyIndex("logstash-2026.11.20"))
+                .thenReturn(CheckpointService.DailyIndexClaim.CLAIMED);
+        doAnswer(invocation -> {
+            java.util.function.Consumer<List<LogEntry>> consumer = invocation.getArgument(4);
+            consumer.accept(List.of(entry("service", Instant.parse("2026-11-20T12:00:00Z"))));
+            return 1L;
+        }).when(reader).streamLogsForDateRange(
+                org.mockito.ArgumentMatchers.eq(LocalDate.parse("2026-11-20")),
+                org.mockito.ArgumentMatchers.eq(LocalDate.parse("2026-11-20")),
+                org.mockito.ArgumentMatchers.eq("logstash-"),
+                org.mockito.ArgumentMatchers.eq("@timestamp"),
+                org.mockito.ArgumentMatchers.any());
+        LogMaskingService masking = mock(LogMaskingService.class);
+        when(masking.mask(anyList())).thenThrow(new IllegalStateException("pipeline failed"));
+        LogIngestionService service = new LogIngestionService(
+                reader, masking, mock(LogChunkingService.class), mock(EmbeddingService.class),
+                checkpoint, 10, 1);
+
+        assertThrows(IllegalStateException.class, () -> service.ingestLogsForDateRange(
+                LocalDate.parse("2026-11-20"), LocalDate.parse("2026-11-20"),
+                "logstash-", "@timestamp"));
+
+        verify(checkpoint).failDailyIndex("logstash-2026.11.20");
+        verify(checkpoint, never()).completeDailyIndex("logstash-2026.11.20");
     }
 
     @Test

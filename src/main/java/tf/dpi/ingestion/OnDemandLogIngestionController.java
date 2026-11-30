@@ -3,6 +3,9 @@ package tf.dpi.ingestion;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -32,20 +35,51 @@ public class OnDemandLogIngestionController {
     }
 
     @PostMapping("/ingest")
-    public IngestionResponse ingest(@RequestParam LocalDate date) {
-        validateDate(date, LocalDate.now(ZoneOffset.UTC));
-        String index = indexPrefix + INDEX_DATE.format(date);
-        int fetched = ingestionService.ingestLogsForDate(date, index, timeField);
-        return new IngestionResponse(date, index, fetched);
+    public IngestionResponse ingest(
+            @RequestParam(name = "date", required = false) LocalDate date,
+            @RequestParam(name = "startDate", required = false) LocalDate startDate,
+            @RequestParam(name = "endDate", required = false) LocalDate endDate) {
+        if (date != null && (startDate != null || endDate != null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Use either date or startDate/endDate, not both.");
+        }
+        if (date != null) {
+            startDate = date;
+            endDate = date;
+        } else if (startDate == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Provide date or startDate (and optionally endDate).");
+        } else if (endDate == null) {
+            endDate = startDate;
+        }
+
+        validateDateRange(startDate, endDate, LocalDate.now(ZoneOffset.UTC));
+        List<String> indices = dailyIndices(startDate, endDate, indexPrefix);
+        LogIngestionService.RangeIngestionResult result =
+                ingestionService.ingestLogsForDateRange(startDate, endDate, indexPrefix, timeField);
+        return new IngestionResponse(startDate, endDate, indices, result.logsFetched(),
+                result.processedIndices(), result.skippedIndices());
     }
 
-    static void validateDate(LocalDate date, LocalDate today) {
+    static void validateDateRange(LocalDate startDate, LocalDate endDate, LocalDate today) {
         LocalDate earliestAllowed = today.minusDays(29);
-        if (date.isBefore(earliestAllowed) || date.isAfter(today)) {
+        if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Date must be between " + earliestAllowed + " and " + today + " (UTC).");
+                    "startDate must be on or before endDate.");
+        }
+        if (startDate.isBefore(earliestAllowed) || endDate.isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Dates must be between " + earliestAllowed + " and " + today + " (UTC).");
         }
     }
 
-    public record IngestionResponse(LocalDate date, String index, int logsFetched) {}
+    private static List<String> dailyIndices(LocalDate startDate, LocalDate endDate, String prefix) {
+        return startDate.datesUntil(endDate.plusDays(1))
+                .map(date -> prefix + INDEX_DATE.format(date))
+                .collect(Collectors.toList());
+    }
+
+    public record IngestionResponse(LocalDate startDate, LocalDate endDate,
+                                    List<String> indices, long logsFetched,
+                                    List<String> processedIndices, Map<String, String> skippedIndices) {}
 }

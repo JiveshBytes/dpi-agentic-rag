@@ -46,6 +46,10 @@ public class LogChunkingService {
     }
 
     public List<LogChunk> chunk(List<LogEntry> entries) {
+        return chunk(entries, null);
+    }
+
+    public List<LogChunk> chunk(List<LogEntry> entries, String sourceIndex) {
         if (entries == null || entries.isEmpty()) {
             log.info("No log entries to chunk");
             return List.of();
@@ -61,7 +65,7 @@ public class LogChunkingService {
         var windows = grouper.group(correlated);
         log.debug("Grouped into {} time windows", windows.size());
 
-        var chunks = stackTraceProcessor.process(windows);
+        var chunks = stackTraceProcessor.process(windows, sourceIndex);
         log.info("Produced {} final log chunks", chunks.size());
         return chunks;
     }

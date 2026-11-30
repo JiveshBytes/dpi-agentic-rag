@@ -1,12 +1,16 @@
 package tf.dpi.storage;
 
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import tf.dpi.model.IngestionCheckpoint;
-
-import java.util.Optional;
-import java.util.UUID;
 
 /**
  * Repository for ingestion checkpoints that track per-source processing progress.
@@ -15,4 +19,15 @@ import java.util.UUID;
 public interface CheckpointRepository extends JpaRepository<IngestionCheckpoint, UUID> {
 
     Optional<IngestionCheckpoint> findByStageAndSourceIndex(String stage, String sourceIndex);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO ingestion_checkpoint (id, stage, source_index, status, updated_at)
+            VALUES (:id, :stage, :sourceIndex, 'RUNNING', :updatedAt)
+            ON CONFLICT (stage, source_index) DO NOTHING
+            """, nativeQuery = true)
+    int claimIfAbsent(@Param("id") UUID id,
+                      @Param("stage") String stage,
+                      @Param("sourceIndex") String sourceIndex,
+                      @Param("updatedAt") Instant updatedAt);
 }

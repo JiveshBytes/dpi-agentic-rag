@@ -4,8 +4,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -17,6 +22,10 @@ import tf.dpi.model.LogSegment;
 @Component
 public class StructureAwareChunker {
 
+    private static final Logger log = LoggerFactory.getLogger(StructureAwareChunker.class);
+    private static final Set<String> DATABASE_LOG_LEVELS =
+            Set.of("ERROR", "WARN", "INFO", "DEBUG", "TRACE");
+    private static final Set<String> WARNED_UNSUPPORTED_LEVELS = ConcurrentHashMap.newKeySet();
     private static final Pattern STACK_TRACE_LINE =
             Pattern.compile("^\\s+(at\\s+|\\.\\.\\.\\s+\\d+\\s+more\\b)", Pattern.MULTILINE);
     private static final Pattern EXCEPTION_LINE =
@@ -44,6 +53,10 @@ public class StructureAwareChunker {
     }
 
     public List<LogChunk> chunkSegment(LogSegment segment) {
+        return chunkSegment(segment, null);
+    }
+
+    public List<LogChunk> chunkSegment(LogSegment segment, String sourceIndex) {
         if (segment == null || segment.getEntries() == null || segment.getEntries().isEmpty()) {
             return List.of();
         }
@@ -70,7 +83,7 @@ public class StructureAwareChunker {
 
             if (!currentEntries.isEmpty() && !inStackTrace && !stackTraceLine
                     && currentTokens + entryTokens > maxTokens) {
-                chunks.add(buildChunk(segment, currentEntries, currentText.toString()));
+                chunks.add(buildChunk(segment, currentEntries, currentText.toString(), sourceIndex));
                 currentEntries.clear();
                 currentText.setLength(0);
                 currentTokens = 0;
@@ -91,7 +104,7 @@ public class StructureAwareChunker {
         }
 
         if (!currentEntries.isEmpty()) {
-            chunks.add(buildChunk(segment, currentEntries, currentText.toString()));
+            chunks.add(buildChunk(segment, currentEntries, currentText.toString(), sourceIndex));
         }
         return chunks;
     }
@@ -120,7 +133,8 @@ public class StructureAwareChunker {
         return Math.max(1, (text.length() + 3) / 4);
     }
 
-    private LogChunk buildChunk(LogSegment segment, List<LogEntry> entries, String content) {
+    private LogChunk buildChunk(
+            LogSegment segment, List<LogEntry> entries, String content, String sourceIndex) {
         Instant start = entries.stream()
                 .map(LogEntry::getTimestamp)
                 .filter(timestamp -> timestamp != null)
@@ -142,9 +156,11 @@ public class StructureAwareChunker {
         entries.stream()
                 .map(LogEntry::getLogLevel)
                 .filter(level -> level != null && !level.isBlank())
+                .map(StructureAwareChunker::databaseLogLevel)
+                .filter(level -> level != null)
                 .findFirst()
                 .ifPresent(chunk::setLogLevel);
-        chunk.setSourceIndex(sourceIndex);
+        chunk.setSourceIndex(sourceIndex == null ? this.sourceIndex : sourceIndex);
         String errorLine = entries.stream()
                 .map(LogEntry::getMessage)
                 .filter(this::isException)
@@ -162,5 +178,17 @@ public class StructureAwareChunker {
         }
         chunk.setChunkingVersion("1");
         return chunk;
+    }
+
+    private static String databaseLogLevel(String level) {
+        String normalized = level.trim().toUpperCase(Locale.ROOT);
+        if (DATABASE_LOG_LEVELS.contains(normalized)) {
+            return normalized;
+        }
+        if (WARNED_UNSUPPORTED_LEVELS.add(normalized)) {
+            log.warn("Log level '{}' is not supported by the log_chunks constraint; "
+                    + "storing a null severity while retaining it in chunk text.", level);
+        }
+        return null;
     }
 }

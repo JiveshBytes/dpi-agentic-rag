@@ -112,6 +112,68 @@ class KibanaProxyClientTest {
         }
     }
 
+    @Test
+    void streamsScrollPagesAcrossDailyIndicesAndIgnoresMissingIndices() throws Exception {
+        List<String> paths = new ArrayList<>();
+        List<JsonNode> searches = new ArrayList<>();
+        AtomicInteger scrollCount = new AtomicInteger();
+        HttpServer server = server(exchange -> {
+            String path = parameter(exchange.getRequestURI().getRawQuery(), "path");
+            String method = parameter(exchange.getRequestURI().getRawQuery(), "method");
+            paths.add(method + " " + path);
+            if (path.equals("/logstash-2026.11.20,logstash-2026.11.21/_search"
+                    + "?scroll=5m&ignore_unavailable=true")) {
+                searches.add(objectMapper.readTree(new String(
+                        exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+                respond(exchange, 200,
+                        "{\"_scroll_id\":\"scroll-1\",\"hits\":{\"hits\":[{\"_source\":{\"id\":\"a\"}}]}}");
+            } else if (path.equals("/_search/scroll") && method.equals("DELETE")) {
+                respond(exchange, 200, "{\"succeeded\":true}");
+            } else if (path.equals("/_search/scroll")) {
+                JsonNode request = objectMapper.readTree(new String(
+                        exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                assertEquals("5m", request.path("scroll").asText());
+                if (scrollCount.getAndIncrement() == 0) {
+                    respond(exchange, 200,
+                            "{\"_scroll_id\":\"scroll-2\",\"hits\":{\"hits\":[{\"_source\":{\"id\":\"b\"}}]}}");
+                } else {
+                    respond(exchange, 200,
+                            "{\"_scroll_id\":\"scroll-3\",\"hits\":{\"hits\":[]}}");
+                }
+            } else {
+                throw new AssertionError("Unexpected proxy path: " + method + " " + path);
+            }
+        });
+
+        try {
+            List<List<JsonNode>> pages = new ArrayList<>();
+            Instant start = Instant.parse("2026-11-20T00:00:00Z");
+            Instant end = Instant.parse("2026-11-22T00:00:00Z");
+
+            client(server).streamLogsWithScroll(
+                    "logstash-2026.11.20,logstash-2026.11.21",
+                    "@timestamp", start, end, "", 1, pages::add);
+
+            assertEquals(2, pages.size());
+            assertEquals("a", pages.get(0).get(0).path("id").asText());
+            assertEquals("b", pages.get(1).get(0).path("id").asText());
+            assertEquals(List.of(
+                    "POST /logstash-2026.11.20,logstash-2026.11.21/_search"
+                            + "?scroll=5m&ignore_unavailable=true",
+                    "POST /_search/scroll",
+                    "POST /_search/scroll",
+                    "DELETE /_search/scroll"), paths);
+            assertEquals(1, searches.get(0).path("size").asInt());
+            assertEquals("_doc", searches.get(0).path("sort").get(0).asText());
+            JsonNode range = searches.get(0).path("query").path("bool").path("filter").get(0)
+                    .path("range").path("@timestamp");
+            assertEquals(start.toString(), range.path("gte").asText());
+            assertEquals(end.toString(), range.path("lt").asText());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private HttpServer server(com.sun.net.httpserver.HttpHandler handler) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/api/console/proxy", handler);

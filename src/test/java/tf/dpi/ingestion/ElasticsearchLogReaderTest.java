@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -90,5 +91,34 @@ class ElasticsearchLogReaderTest {
         assertEquals(1, result.size());
         assertEquals(Instant.parse("2026-11-20T23:59:59Z"), result.get(0).getTimestamp());
         verify(kibana).fetchLogs("logstash-2026.11.20", "@timestamp", start, end, "", 200);
+    }
+
+    @Test
+    void streamsInclusiveDateRangeAcrossDailyIndices() throws Exception {
+        KibanaProxyClient kibana = org.mockito.Mockito.mock(KibanaProxyClient.class);
+        JsonNode source = objectMapper.readTree("""
+                {"@timestamp":"2026-11-21T12:00:00Z","message":"range log"}
+                """);
+        doAnswer(invocation -> {
+            java.util.function.Consumer<List<JsonNode>> consumer = invocation.getArgument(6);
+            consumer.accept(List.of(source));
+            return null;
+        }).when(kibana).streamLogsWithScroll(
+                eq("logstash-2026.11.20,logstash-2026.11.21"),
+                eq("@timestamp"),
+                eq(Instant.parse("2026-11-20T00:00:00Z")),
+                eq(Instant.parse("2026-11-22T00:00:00Z")),
+                eq(""), eq(200), any());
+        ElasticsearchLogReader reader =
+                new ElasticsearchLogReader(kibana, objectMapper, "unused", "unused", "", 200);
+        List<tf.dpi.model.LogEntry> entries = new java.util.ArrayList<>();
+
+        long count = reader.streamLogsForDateRange(
+                LocalDate.parse("2026-11-20"), LocalDate.parse("2026-11-21"),
+                "logstash-", "@timestamp", entries::addAll);
+
+        assertEquals(1L, count);
+        assertEquals(1, entries.size());
+        assertEquals("range log", entries.get(0).getMessage());
     }
 }

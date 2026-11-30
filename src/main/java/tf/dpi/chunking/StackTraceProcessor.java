@@ -24,6 +24,10 @@ public class StackTraceProcessor {
     }
 
     public List<LogChunk> process(List<TimeWindow> windows) {
+        return process(windows, null);
+    }
+
+    public List<LogChunk> process(List<TimeWindow> windows, String sourceIndex) {
         if (windows == null || windows.isEmpty()) {
             return List.of();
         }
@@ -38,7 +42,7 @@ public class StackTraceProcessor {
                     continue;
                 }
                 for (LogSegment segment : traceGroup.getSegments()) {
-                    chunks.addAll(chunker.chunkSegment(segment));
+                    chunks.addAll(chunker.chunkSegment(segment, sourceIndex));
                 }
             }
         }
