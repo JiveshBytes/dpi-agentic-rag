@@ -179,6 +179,43 @@ class LogIngestionServiceTest {
     }
 
     @Test
+    void marksDailyIndexFailedWhenOnDemandEmbeddingFails() {
+        ElasticsearchLogReader reader = mock(ElasticsearchLogReader.class);
+        LogMaskingService masking = mock(LogMaskingService.class);
+        LogChunkingService chunking = mock(LogChunkingService.class);
+        EmbeddingService embedding = mock(EmbeddingService.class);
+        CheckpointService checkpoint = mock(CheckpointService.class);
+        LocalDate date = LocalDate.parse("2026-11-20");
+        String index = "logstash-2026.11.20";
+        LogEntry entry = entry("service", Instant.parse("2026-11-20T12:00:00Z"));
+        LogChunk chunk = new LogChunk(null, "service", entry.getTimestamp(), entry.getMessage());
+        when(checkpoint.claimDailyIndex(index)).thenReturn(CheckpointService.DailyIndexClaim.CLAIMED);
+        doAnswer(invocation -> {
+            java.util.function.Consumer<List<LogEntry>> consumer = invocation.getArgument(4);
+            consumer.accept(List.of(entry));
+            return 1L;
+        }).when(reader).streamLogsForDateRange(
+                org.mockito.ArgumentMatchers.eq(date),
+                org.mockito.ArgumentMatchers.eq(date),
+                org.mockito.ArgumentMatchers.eq("logstash-"),
+                org.mockito.ArgumentMatchers.eq("@timestamp"),
+                org.mockito.ArgumentMatchers.any());
+        when(masking.mask(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(chunking.chunk(anyList(), org.mockito.ArgumentMatchers.eq(index))).thenReturn(List.of(chunk));
+        when(chunking.storeChunks(anyList())).thenReturn(List.of(chunk));
+        doThrow(new IllegalStateException("embedding unavailable")).when(embedding).embedBatch(anyList());
+
+        LogIngestionService service =
+                new LogIngestionService(reader, masking, chunking, embedding, checkpoint, 10, 1);
+
+        assertThrows(IllegalStateException.class,
+                () -> service.ingestLogsForDateRange(date, date, "logstash-", "@timestamp"));
+
+        verify(checkpoint).failDailyIndex(index);
+        verify(checkpoint, never()).completeDailyIndex(index);
+    }
+
+    @Test
     void overlapsMaskingWithChunkingAndUpdatesCheckpointAfterSaving() throws Exception {
         ElasticsearchLogReader reader = mock(ElasticsearchLogReader.class);
         LogMaskingService masking = mock(LogMaskingService.class);
