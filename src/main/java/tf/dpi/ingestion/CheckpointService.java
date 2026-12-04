@@ -1,6 +1,7 @@
 package tf.dpi.ingestion;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -43,6 +44,15 @@ public class CheckpointService {
                 .map(IngestionCheckpoint::getLastProcessedTimestamp)
                 .filter(timestamp -> timestamp != null)
                 .orElse(Instant.EPOCH);
+    }
+
+    public List<DailyIndexStatus> getDailyIndexStatuses(String indexPrefix) {
+        return checkpointRepository
+                .findAllByStageAndSourceIndexStartingWithOrderBySourceIndexAsc(stage, indexPrefix)
+                .stream()
+                .map(checkpoint -> new DailyIndexStatus(
+                        checkpoint.getSourceIndex(), checkpoint.getStatus(), checkpoint.getUpdatedAt()))
+                .toList();
     }
 
     @Transactional
@@ -122,4 +132,6 @@ public class CheckpointService {
         COMPLETED,
         FAILED
     }
+
+    public record DailyIndexStatus(String sourceIndex, String status, Instant updatedAt) {}
 }

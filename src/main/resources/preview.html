@@ -1,0 +1,1463 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OMNIX - MOSIP Intelligence</title>
+
+<style>
+/* ================= THEME VARIABLES ================= */
+
+:root {
+    --bg: #171923;
+    --surface: #222633;
+    --input: #252b39;
+    --text: #f4f5fa;
+    --muted: #aeb8d0;
+    --border: #394153;
+    --accent: #7c9cff;
+    --accent-text: #111827;
+    --bubble: #30394a;
+    --hover: #30394a;
+    --shadow: rgba(0,0,0,.18);
+}
+
+/* NIGHT */
+[data-theme="night"] {
+    --bg: #171923;
+    --surface: #222633;
+    --input: #252b39;
+    --text: #f4f5fa;
+    --muted: #aeb8d0;
+    --border: #394153;
+    --accent: #7c9cff;
+    --accent-text: #111827;
+    --bubble: #30394a;
+    --hover: #30394a;
+}
+
+/* DAY */
+[data-theme="day"] {
+    --bg: #f5f6fa;
+    --surface: #ffffff;
+    --input: #ffffff;
+    --text: #202333;
+    --muted: #606b80;
+    --border: #dce0e9;
+    --accent: #4263d9;
+    --accent-text: #ffffff;
+    --bubble: #e8ebf3;
+    --hover: #edf0f7;
+}
+
+/* SUNNY */
+[data-theme="sunny"] {
+    --bg: #fff5dc;
+    --surface: #fffaf0;
+    --input: #ffffff;
+    --text: #563710;
+    --muted: #815b28;
+    --border: #ead6a9;
+    --accent: #d58a18;
+    --accent-text: #ffffff;
+    --bubble: #f6e7c6;
+    --hover: #f5e9d2;
+}
+
+/* EVENING */
+[data-theme="evening"] {
+    --bg: #292035;
+    --surface: #352943;
+    --input: #382c47;
+    --text: #f7efff;
+    --muted: #c9b5dc;
+    --border: #564467;
+    --accent: #c49aff;
+    --accent-text: #261832;
+    --bubble: #443452;
+    --hover: #443452;
+}
+
+/* OCEAN */
+[data-theme="ocean"] {
+    --bg: #102c3b;
+    --surface: #183b4c;
+    --input: #194052;
+    --text: #effaff;
+    --muted: #a8d9e8;
+    --border: #315b6e;
+    --accent: #43c6db;
+    --accent-text: #102c3b;
+    --bubble: #205064;
+    --hover: #205064;
+}
+
+/* FOREST */
+[data-theme="forest"] {
+    --bg: #172d25;
+    --surface: #203b30;
+    --input: #244333;
+    --text: #f0fff3;
+    --muted: #b4d8bd;
+    --border: #3b614b;
+    --accent: #72d69b;
+    --accent-text: #143522;
+    --bubble: #2c4b39;
+    --hover: #2c4b39;
+}
+
+/* ROSE */
+[data-theme="rose"] {
+    --bg: #351d2c;
+    --surface: #462638;
+    --input: #4b2b3d;
+    --text: #fff1f7;
+    --muted: #f1b9d1;
+    --border: #704257;
+    --accent: #ff91bd;
+    --accent-text: #421b30;
+    --bubble: #583047;
+    --hover: #583047;
+}
+
+/* LAVENDER */
+[data-theme="lavender"] {
+    --bg: #28233d;
+    --surface: #352e50;
+    --input: #393253;
+    --text: #f7f3ff;
+    --muted: #d4c7ff;
+    --border: #554b75;
+    --accent: #b6a0ff;
+    --accent-text: #251b43;
+    --bubble: #443b61;
+    --hover: #443b61;
+}
+
+/* ================= GENERAL ================= */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    transition: background .3s, color .3s;
+}
+
+/* HEADER */
+
+header {
+    height: 65px;
+    padding: 0 25px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    transition: .3s;
+}
+
+.logo {
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: -.5px;
+}
+
+.logo span {
+    color: var(--accent);
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.header-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.menu-btn {
+    width: 38px;
+    height: 38px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font-size: 19px;
+    cursor: pointer;
+}
+
+.menu-btn:hover {
+    background: var(--hover);
+}
+
+.theme-select {
+    background: var(--input);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 9px 12px;
+    outline: none;
+    cursor: pointer;
+}
+
+.new-chat {
+    background: var(--accent);
+    color: var(--accent-text);
+    border: none;
+    padding: 10px 15px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.ingestion-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(5, 9, 16, .6);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .2s, visibility .2s;
+}
+
+.ingestion-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 21;
+    width: min(360px, calc(100vw - 42px));
+    padding: 22px;
+    overflow-y: auto;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    box-shadow: 12px 0 35px var(--shadow);
+    transform: translateX(-105%);
+    transition: transform .24s ease;
+}
+
+body.ingestion-panel-open .ingestion-backdrop {
+    opacity: 1;
+    visibility: visible;
+}
+
+body.ingestion-panel-open .ingestion-sidebar {
+    transform: translateX(0);
+}
+
+.ingestion-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.ingestion-panel-header h2 {
+    font-size: 19px;
+}
+
+.ingestion-close {
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.ingestion-description {
+    margin-bottom: 22px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.ingestion-fields {
+    display: grid;
+    gap: 16px;
+}
+
+.ingestion-fields label {
+    display: grid;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.ingestion-fields input {
+    width: 100%;
+    height: 42px;
+    padding: 0 11px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    outline: none;
+    background: var(--input);
+    color: var(--text);
+    color-scheme: dark;
+}
+
+[data-theme="day"] .ingestion-fields input,
+[data-theme="sunny"] .ingestion-fields input {
+    color-scheme: light;
+}
+
+.ingestion-fields input:focus {
+    border-color: var(--accent);
+}
+
+.ingestion-submit {
+    width: 100%;
+    min-height: 42px;
+    margin-top: 21px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ingestion-submit:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+.ingestion-status {
+    margin-top: 16px;
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ingestion-status[data-state="error"] {
+    color: #ff8b8b;
+}
+
+.checkpoint-section {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+}
+
+.checkpoint-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.checkpoint-header h3 {
+    font-size: 15px;
+}
+
+.checkpoint-refresh {
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.checkpoint-refresh:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+.checkpoint-status {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.checkpoint-list {
+    display: grid;
+    gap: 9px;
+    list-style: none;
+}
+
+.checkpoint-item {
+    display: grid;
+    gap: 5px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--input);
+}
+
+.checkpoint-item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.checkpoint-index {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.checkpoint-badge {
+    flex: none;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: var(--hover);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.checkpoint-badge[data-status="completed"] {
+    color: #48c78e;
+}
+
+.checkpoint-badge[data-status="failed"] {
+    color: #ff8b8b;
+}
+
+.checkpoint-badge[data-status="running"] {
+    color: var(--accent);
+}
+
+.checkpoint-updated {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+/* MAIN */
+
+main {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.welcome {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.welcome h1 {
+    font-size: 32px;
+    font-weight: 600;
+    margin-bottom: 35px;
+    text-align: center;
+}
+
+/* CHAT INPUT */
+
+.chat-container {
+    width: 100%;
+    max-width: 700px;
+}
+
+.input-box {
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 25px;
+    padding: 15px;
+    box-shadow: 0 5px 20px var(--shadow);
+    transition: .3s;
+}
+
+.input-box:focus-within {
+    border-color: var(--accent);
+}
+
+.input-box textarea {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    resize: none;
+    color: var(--text);
+    font-size: 16px;
+    min-height: 45px;
+    max-height: 160px;
+    font-family: inherit;
+}
+
+.input-box textarea::placeholder {
+    color: var(--muted);
+}
+
+.input-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+}
+
+.icon-btn {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    font-size: 23px;
+    cursor: pointer;
+    padding: 5px;
+}
+
+.send-btn {
+    width: 39px;
+    height: 39px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-text);
+    border: none;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.send-btn:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+}
+
+/* SUGGESTIONS */
+
+.suggestions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.suggestion {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 17px;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: .2s;
+}
+
+.suggestion:hover {
+    background: var(--hover);
+    border-color: var(--accent);
+    transform: translateY(-2px);
+}
+
+.suggestion strong {
+    display: block;
+    margin-bottom: 7px;
+}
+
+.suggestion span {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+/* MESSAGES */
+
+.messages {
+    width: 100%;
+    max-width: 800px;
+    margin: auto;
+    padding: 35px 20px;
+}
+
+.message {
+    margin-bottom: 30px;
+    display: flex;
+    flex-direction: column;
+}
+
+.user-message {
+    align-items: flex-end;
+}
+
+.assistant-message {
+    align-items: flex-start;
+}
+
+.message-content {
+    max-width: 85%;
+    padding: 13px 18px;
+    border-radius: 20px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.user-message .message-content {
+    background: var(--bubble);
+}
+
+.assistant-message .message-content {
+    background: transparent;
+    padding-left: 0;
+}
+
+.assistant-label {
+    font-size: 13px;
+    color: var(--accent);
+    margin-bottom: 10px;
+}
+
+.copy-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    margin-top: 10px;
+}
+
+.filters-dialog {
+    width: min(520px, calc(100% - 28px));
+    max-height: min(90vh, 720px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .4);
+}
+
+.filters-dialog::backdrop {
+    background: rgba(5, 9, 16, .7);
+    backdrop-filter: blur(3px);
+}
+
+.filters-content {
+    padding: 22px;
+}
+
+.filters-content h2 {
+    margin-bottom: 7px;
+    font-size: 19px;
+}
+
+.filters-content p {
+    margin-bottom: 18px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.filter-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+}
+
+.filter-fields label {
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.filter-fields input,
+.filter-fields select {
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    outline: none;
+    background: var(--input);
+    color: var(--text);
+}
+
+.filter-fields input:focus,
+.filter-fields select:focus {
+    border-color: var(--accent);
+}
+
+.filter-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 9px;
+    margin-top: 20px;
+}
+
+.filter-actions button {
+    padding: 9px 13px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.filter-actions .apply-filters {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+/* BOTTOM INPUT */
+
+.bottom-input {
+    display: none;
+    width: 100%;
+    max-width: 800px;
+    padding: 10px 20px 15px;
+    margin: 0 auto;
+}
+
+body.chat-started .bottom-input {
+    display: block;
+}
+
+/* FOOTER */
+
+footer {
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 12px;
+}
+
+/* MOBILE */
+
+@media(max-width: 600px) {
+    header {
+        padding: 0 12px;
+    }
+
+    .logo {
+        font-size: 17px;
+    }
+
+    .header-actions {
+        gap: 6px;
+    }
+
+    .theme-select {
+        max-width: 115px;
+        padding: 8px 5px;
+        font-size: 12px;
+    }
+
+    .new-chat {
+        padding: 9px;
+        font-size: 12px;
+    }
+
+    .welcome h1 {
+        font-size: 25px;
+    }
+
+    .suggestions {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .suggestion {
+        padding: 12px;
+    }
+
+    .message-content {
+        max-width: 95%;
+    }
+
+    .filter-fields {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+</head>
+
+<body data-theme="night">
+
+<header>
+    <div class="header-brand">
+        <button class="menu-btn" id="ingestionMenuButton" type="button"
+                aria-label="Open on-demand log ingestion"
+                aria-controls="ingestionSidebar" aria-expanded="false"
+                onclick="toggleIngestionPanel(true)">☰</button>
+        <div class="logo">✦ <span>OMNIX</span> AI</div>
+    </div>
+
+    <div class="header-actions">
+
+        <select class="theme-select" id="themeSelect"
+                onchange="changeTheme(this.value)">
+            <option value="night">🌙 Night</option>
+            <option value="day">☀️ Day</option>
+            <option value="sunny">🌞 Sunny</option>
+            <option value="evening">🌆 Evening</option>
+            <option value="ocean">🌊 Ocean</option>
+            <option value="forest">🌿 Forest</option>
+            <option value="rose">🌹 Rose</option>
+            <option value="lavender">💜 Lavender</option>
+        </select>
+
+        <button class="new-chat" onclick="newChat()">
+            ＋ New chat
+        </button>
+
+    </div>
+</header>
+
+<div class="ingestion-backdrop" id="ingestionBackdrop"
+     onclick="toggleIngestionPanel(false)"></div>
+<aside class="ingestion-sidebar" id="ingestionSidebar"
+       aria-labelledby="ingestionTitle" aria-hidden="true">
+    <div class="ingestion-panel-header">
+        <h2 id="ingestionTitle">On-demand log ingestion</h2>
+        <button class="ingestion-close" type="button" aria-label="Close panel"
+                onclick="toggleIngestionPanel(false)">×</button>
+    </div>
+    <p class="ingestion-description">
+        Fetch logs from Elasticsearch and add them to the searchable log index.
+        Choose a start date; an end date is only needed for a range.
+    </p>
+    <form id="onDemandIngestionForm" onsubmit="ingestOnDemand(event)">
+        <div class="ingestion-fields">
+            <label>
+                <span>Start date <span aria-hidden="true">*</span></span>
+                <input id="ingestionStartDate" name="startDate" type="date" required>
+            </label>
+            <label>
+                <span>End date (optional)</span>
+                <input id="ingestionEndDate" name="endDate" type="date">
+            </label>
+        </div>
+        <button class="ingestion-submit" id="ingestionSubmit" type="submit">
+            Fetch and index logs
+        </button>
+        <div class="ingestion-status" id="ingestionStatus"
+             role="status" aria-live="polite"></div>
+    </form>
+    <section class="checkpoint-section" aria-labelledby="checkpointTitle">
+        <div class="checkpoint-header">
+            <h3 id="checkpointTitle">Logstash index status</h3>
+            <button class="checkpoint-refresh" id="checkpointRefresh" type="button"
+                    onclick="loadLogstashCheckpoints()">Refresh</button>
+        </div>
+        <p class="checkpoint-status" id="checkpointStatus" role="status"
+           aria-live="polite">Open the panel to load checkpoint statuses.</p>
+        <ul class="checkpoint-list" id="checkpointList"
+            aria-label="Logstash ingestion checkpoints"></ul>
+    </section>
+</aside>
+
+<main>
+
+    <section class="welcome" id="welcome">
+
+        <h1>Howdy?</h1>
+
+        <div class="chat-container">
+
+            <div class="input-box">
+                <textarea
+                    id="welcomeInput"
+                    placeholder="Ask anything about MOSIP logs..."
+                    rows="2"
+                    oninput="updateButton('welcomeInput','welcomeSend')"
+                    onkeydown="handleEnter(event,'welcomeInput')"
+                ></textarea>
+
+                <div class="input-actions">
+                    <button class="icon-btn" type="button" aria-label="Search filters"
+                        title="Search filters" onclick="openFilters()">＋</button>
+                    <button class="send-btn" id="welcomeSend"
+                        onclick="sendMessage('welcomeInput')" disabled>
+                        ↑
+                    </button>
+                </div>
+            </div>
+
+            <div class="suggestions">
+
+                <button class="suggestion"
+                    onclick="suggest('Analyze this error log')">
+                    <strong>⌘ Analyze logs</strong>
+                    <span>Understand application errors</span>
+                </button>
+
+                <button class="suggestion"
+                    onclick="suggest('Find the root cause of this error')">
+                    <strong>✧ Root cause analysis</strong>
+                    <span>Investigate the actual problem</span>
+                </button>
+
+                <button class="suggestion"
+                    onclick="suggest('Explain this MOSIP exception')">
+                    <strong>▤ Explain exceptions</strong>
+                    <span>Understand stack traces</span>
+                </button>
+
+                <button class="suggestion"
+                    onclick="suggest('Find related logs')">
+                    <strong>⌕ Search related logs</strong>
+                    <span>Find relevant log context</span>
+                </button>
+
+                <button class="suggestion"
+                    onclick="suggest('Explain the databases and data sources')">
+                    <strong>◉ System sources</strong>
+                    <span>Understand PostgreSQL, pgvector, Elasticsearch and Ollama</span>
+                </button>
+
+            </div>
+        </div>
+    </section>
+
+    <section class="messages" id="messages"
+             style="display:none"></section>
+
+    <div class="bottom-input" id="bottomInput">
+
+        <div class="input-box">
+            <textarea
+                id="chatInput"
+                placeholder="Ask anything about MOSIP logs..."
+                rows="2"
+                oninput="updateButton('chatInput','chatSend')"
+                onkeydown="handleEnter(event,'chatInput')"
+            ></textarea>
+
+            <div class="input-actions">
+                <button class="icon-btn" type="button" aria-label="Search filters"
+                    title="Search filters" onclick="openFilters()">＋</button>
+                <button class="send-btn" id="chatSend"
+                    onclick="sendMessage('chatInput')" disabled>
+                    ↑
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <dialog class="filters-dialog" id="filtersDialog" aria-labelledby="filtersTitle">
+        <form class="filters-content" id="filtersForm" method="dialog">
+            <h2 id="filtersTitle">Narrow your search</h2>
+            <p>These optional filters are applied to each question until you clear them.</p>
+            <div class="filter-fields">
+                <label>
+                    Service name
+                    <input name="serviceName" type="text" placeholder="auth-api">
+                </label>
+                <label>
+                    Severity
+                    <select name="logLevel">
+                        <option value="">Any severity</option>
+                        <option value="ERROR">ERROR</option>
+                        <option value="WARN">WARN</option>
+                        <option value="INFO">INFO</option>
+                        <option value="DEBUG">DEBUG</option>
+                        <option value="TRACE">TRACE</option>
+                    </select>
+                </label>
+                <label>
+                    Error type
+                    <input name="errorType" type="text" placeholder="ConnectionException">
+                </label>
+                <label>
+                    Trace ID
+                    <input name="traceId" type="text" placeholder="Optional trace identifier">
+                </label>
+                <label>
+                    Source index
+                    <input name="sourceIndex" type="text" placeholder="logstash-2026.12.01">
+                </label>
+                <label>
+                    Results
+                    <select name="topK">
+                        <option value="3">3 chunks</option>
+                        <option value="5" selected>5 chunks</option>
+                        <option value="10">10 chunks</option>
+                        <option value="20">20 chunks</option>
+                    </select>
+                </label>
+                <label>
+                    From
+                    <input name="startTime" type="datetime-local">
+                </label>
+                <label>
+                    To
+                    <input name="endTime" type="datetime-local">
+                </label>
+            </div>
+            <div class="filter-actions">
+                <button type="button" onclick="clearFilters()">Clear filters</button>
+                <button type="button" onclick="closeFilters()">Cancel</button>
+                <button class="apply-filters" type="button" onclick="closeFilters()">Apply</button>
+            </div>
+        </form>
+    </dialog>
+
+</main>
+
+<footer>
+    AI-powered MOSIP Log Intelligence · Created by Jivesh
+</footer>
+
+<script>
+
+/* THEME MANAGEMENT */
+
+function changeTheme(theme) {
+    document.body.setAttribute("data-theme", theme);
+
+    localStorage.setItem("selectedTheme", theme);
+
+    document.getElementById("themeSelect").value = theme;
+}
+
+// Restore previously selected theme
+const savedTheme = localStorage.getItem("selectedTheme") || "night";
+
+changeTheme(savedTheme);
+
+
+/* CHAT FUNCTIONS */
+
+let requestInProgress = false;
+let ingestionInProgress = false;
+let checkpointLoadInProgress = false;
+
+function toggleIngestionPanel(open) {
+    document.body.classList.toggle("ingestion-panel-open", open);
+    document.getElementById("ingestionSidebar").setAttribute("aria-hidden", String(!open));
+    document.getElementById("ingestionMenuButton").setAttribute("aria-expanded", String(open));
+    if (open) {
+        document.getElementById("ingestionStartDate").focus();
+        loadLogstashCheckpoints();
+    }
+}
+
+async function loadLogstashCheckpoints() {
+    if (checkpointLoadInProgress) return;
+
+    const status = document.getElementById("checkpointStatus");
+    const list = document.getElementById("checkpointList");
+    const refresh = document.getElementById("checkpointRefresh");
+    checkpointLoadInProgress = true;
+    refresh.disabled = true;
+    status.dataset.state = "loading";
+    status.textContent = "Loading checkpoint statuses from the database…";
+    try {
+        const response = await fetch("/api/logs/ingest/checkpoints", {
+            headers: { "Accept": "application/json" }
+        });
+        const responseText = await response.text();
+        let checkpoints = null;
+        try {
+            checkpoints = responseText ? JSON.parse(responseText) : null;
+        } catch {
+            checkpoints = null;
+        }
+        if (!response.ok) {
+            throw new Error(`Could not load checkpoint statuses (${response.status}).`);
+        }
+        if (!Array.isArray(checkpoints)) {
+            throw new Error("The checkpoint API returned an unexpected response.");
+        }
+
+        list.replaceChildren();
+        if (checkpoints.length === 0) {
+            status.dataset.state = "empty";
+            status.textContent = "No logstash checkpoints found for this stage.";
+            return;
+        }
+
+        for (const checkpoint of checkpoints) {
+            if (!checkpoint || typeof checkpoint.sourceIndex !== "string"
+                    || typeof checkpoint.status !== "string") {
+                throw new Error("The checkpoint API returned an invalid checkpoint.");
+            }
+            const item = document.createElement("li");
+            item.className = "checkpoint-item";
+            const header = document.createElement("div");
+            header.className = "checkpoint-item-header";
+            const index = document.createElement("strong");
+            index.className = "checkpoint-index";
+            index.textContent = checkpoint.sourceIndex;
+            const badge = document.createElement("span");
+            badge.className = "checkpoint-badge";
+            badge.dataset.status = checkpoint.status.toLowerCase();
+            badge.textContent = checkpoint.status;
+            header.append(index, badge);
+            item.append(header);
+            if (checkpoint.updatedAt) {
+                const updated = new Date(checkpoint.updatedAt);
+                const updatedLabel = document.createElement("span");
+                updatedLabel.className = "checkpoint-updated";
+                updatedLabel.textContent = Number.isNaN(updated.getTime())
+                    ? `Updated: ${checkpoint.updatedAt}`
+                    : `Updated: ${updated.toLocaleString()}`;
+                item.append(updatedLabel);
+            }
+            list.append(item);
+        }
+        status.dataset.state = "success";
+        status.textContent = `${checkpoints.length} checkpoint(s) from the database.`;
+    } catch (error) {
+        status.dataset.state = "error";
+        status.textContent = error instanceof Error
+            ? error.message
+            : "Could not load checkpoint statuses.";
+    } finally {
+        checkpointLoadInProgress = false;
+        refresh.disabled = false;
+    }
+}
+
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && document.body.classList.contains("ingestion-panel-open")) {
+        toggleIngestionPanel(false);
+    }
+});
+
+const latestIngestionDate = new Date().toISOString().slice(0, 10);
+const earliestIngestionDate = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000)
+    .toISOString().slice(0, 10);
+document.getElementById("ingestionStartDate").min = earliestIngestionDate;
+document.getElementById("ingestionStartDate").max = latestIngestionDate;
+document.getElementById("ingestionEndDate").min = earliestIngestionDate;
+document.getElementById("ingestionEndDate").max = latestIngestionDate;
+
+async function ingestOnDemand(event) {
+    event.preventDefault();
+    if (ingestionInProgress) return;
+
+    const form = document.getElementById("onDemandIngestionForm");
+    if (!form.reportValidity()) return;
+
+    const startDate = form.elements.startDate.value;
+    const endDate = form.elements.endDate.value;
+    const status = document.getElementById("ingestionStatus");
+    const submit = document.getElementById("ingestionSubmit");
+    if (endDate && endDate < startDate) {
+        status.dataset.state = "error";
+        status.textContent = "End date must be on or after the start date.";
+        return;
+    }
+
+    const params = new URLSearchParams({ startDate });
+    if (endDate) params.set("endDate", endDate);
+
+    ingestionInProgress = true;
+    submit.disabled = true;
+    submit.textContent = "Ingesting logs…";
+    status.dataset.state = "loading";
+    status.textContent = "Fetching, masking, indexing, and embedding logs. This may take a few minutes.";
+    try {
+        const response = await fetch(`/api/logs/ingest?${params.toString()}`, {
+            method: "POST",
+            headers: { "Accept": "application/json" }
+        });
+        const responseText = await response.text();
+        let result = null;
+        try {
+            result = responseText ? JSON.parse(responseText) : null;
+        } catch {
+            result = null;
+        }
+        if (!response.ok) {
+            throw new Error(result?.message || result?.detail || result?.error
+                || `Log ingestion failed (${response.status}).`);
+        }
+        if (!result || !Array.isArray(result.processedIndices) || !result.skippedIndices) {
+            throw new Error("The ingestion API returned an unexpected response.");
+        }
+
+        const skipped = Object.entries(result.skippedIndices);
+        const lines = [
+            `Ingestion complete: ${result.logsFetched} logs fetched.`,
+            `${result.processedIndices.length} daily index(es) processed.`
+        ];
+        if (result.processedIndices.length) {
+            lines.push(...result.processedIndices.map(index => `Processed: ${index}`));
+        }
+        if (skipped.length) {
+            lines.push(...skipped.map(([index, reason]) => `Skipped: ${index} (${reason})`));
+        }
+        status.dataset.state = "success";
+        status.textContent = lines.join("\n");
+        await loadLogstashCheckpoints();
+    } catch (error) {
+        status.dataset.state = "error";
+        status.textContent = error instanceof Error
+            ? error.message
+            : "Log ingestion failed. Please try again.";
+    } finally {
+        ingestionInProgress = false;
+        submit.disabled = false;
+        submit.textContent = "Fetch and index logs";
+    }
+}
+
+function updateButton(inputId, buttonId) {
+    const input = document.getElementById(inputId);
+    document.getElementById(buttonId).disabled = requestInProgress || !input.value.trim();
+}
+
+function handleEnter(event, inputId) {
+    if (event.key === "Enter" && !event.shiftKey && !requestInProgress) {
+        event.preventDefault();
+        sendMessage(inputId);
+    }
+}
+
+function openFilters() {
+    const dialog = document.getElementById("filtersDialog");
+    if (!dialog.open) dialog.showModal();
+}
+
+function closeFilters() {
+    document.getElementById("filtersDialog").close();
+}
+
+function clearFilters() {
+    document.getElementById("filtersForm").reset();
+}
+
+function suggest(text) {
+    const input = document.getElementById("welcomeInput");
+
+    input.value = text + ": ";
+    input.focus();
+
+    updateButton("welcomeInput", "welcomeSend");
+}
+
+async function sendMessage(inputId) {
+    const input = document.getElementById(inputId);
+    const text = input.value.trim();
+
+    if (!text || requestInProgress) return;
+
+    document.body.classList.add("chat-started");
+    document.getElementById("welcome").style.display = "none";
+    document.getElementById("messages").style.display = "block";
+    addMessage("user", text);
+    input.value = "";
+    requestInProgress = true;
+    updateButton("welcomeInput", "welcomeSend");
+    updateButton("chatInput", "chatSend");
+
+    const pending = addMessage("assistant", "Thinking…");
+    try {
+        const response = await fetch("/api/v1/log-analysis/investigate", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+            body: JSON.stringify(buildRequest(text))
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok) {
+            throw new Error(result?.message || result?.detail || result?.error
+                || `Investigation failed (${response.status}).`);
+        }
+        pending.textContent = formatInvestigation(result);
+    } catch (error) {
+        pending.textContent = error instanceof Error
+            ? `The investigation request failed: ${error.message}`
+            : "The investigation request failed. Please try again.";
+    } finally {
+        requestInProgress = false;
+        updateButton("welcomeInput", "welcomeSend");
+        updateButton("chatInput", "chatSend");
+    }
+}
+
+function buildRequest(question) {
+    const form = document.getElementById("filtersForm");
+    const values = new FormData(form);
+    const request = {
+        question,
+        topK: Number(values.get("topK") || 5)
+    };
+
+    for (const name of ["serviceName", "logLevel", "errorType", "traceId", "sourceIndex"]) {
+        const value = String(values.get(name) || "").trim();
+        if (value) request[name] = value;
+    }
+
+    for (const name of ["startTime", "endTime"]) {
+        const value = String(values.get(name) || "");
+        if (value) {
+            const timestamp = new Date(value);
+            if (Number.isNaN(timestamp.getTime())) {
+                throw new Error(`The ${name === "startTime" ? "From" : "To"} time is invalid.`);
+            }
+            request[name] = timestamp.toISOString();
+        }
+    }
+
+    return request;
+}
+
+function formatInvestigation(result) {
+    const report = result.report || {};
+    if (result.status === "CONVERSATIONAL") {
+        const actions = (report.recommendedActions || [])
+            .map(item => item?.claim)
+            .filter(Boolean);
+        return [
+            report.incidentSummary || "Hello.",
+            actions.length ? "" : null,
+            ...actions
+        ].filter(line => line !== null).join("\n");
+    }
+
+    const lines = [
+        `Status: ${result.status || "UNKNOWN"}`,
+        `Investigation ID: ${result.investigationId || "Unavailable"}`,
+        "",
+        "INCIDENT SUMMARY",
+        report.incidentSummary || "No summary was returned."
+    ];
+
+    appendReferences(lines, report.incidentSummaryEvidenceIds);
+    appendClaimSection(lines, "OBSERVED FACTS", report.observedFacts);
+    if (Array.isArray(report.affectedServices) && report.affectedServices.length) {
+        lines.push("", `AFFECTED SERVICES: ${report.affectedServices.join(", ")}`);
+    }
+    appendClaimSection(lines, "RELEVANT LOG EVENTS", report.relevantLogEvents);
+    appendClaimSection(lines, "ERROR PATTERNS", report.errorPatterns);
+    appendClaimSection(lines, "POSSIBLE ROOT CAUSES", report.possibleRootCauses);
+    appendClaimSection(lines, "RECOMMENDED ACTIONS", report.recommendedActions);
+
+    lines.push(
+        "",
+        `EVIDENCE STRENGTH: ${report.evidenceStrength || "UNKNOWN"}`,
+        report.evidenceStrengthRationale || "No evidence-strength rationale returned."
+    );
+    appendReferences(lines, report.evidenceStrengthEvidenceIds);
+    lines.push(`ENGINEER VALIDATION: ${report.engineerValidationStatus || "NOT_VALIDATED"}`);
+
+    const evidence = Array.isArray(result.evidence) ? result.evidence : [];
+    lines.push("", `RETRIEVED LOG EVIDENCE (${evidence.length})`);
+    if (evidence.length === 0) {
+        lines.push("No matching log chunks were retrieved for this question and its filters.");
+    }
+    for (const item of evidence) {
+        lines.push(
+            "",
+            `[${item.serviceName || "Unknown service"} / ${item.logLevel || "LEVEL UNKNOWN"}]`,
+            `Index: ${item.sourceIndex || "Unknown"} | Time: ${formatTimestamp(item.timestampStart)} – ${formatTimestamp(item.timestampEnd)}`,
+            `Similarity: ${Number(item.similarityScore || 0).toFixed(3)} | Trace: ${item.traceId || "None"}`,
+            `Chunk ID: ${item.chunkId || "Unavailable"}`,
+            item.chunkText || "(No chunk text)"
+        );
+    }
+    return lines.join("\n");
+}
+
+function appendClaimSection(lines, title, claims) {
+    lines.push("", title);
+    if (!Array.isArray(claims) || claims.length === 0) {
+        lines.push("No supported items returned.");
+        return;
+    }
+    for (const item of claims) {
+        lines.push(`• ${item.claim || "Unspecified claim."}`);
+        appendReferences(lines, item.evidenceChunkIds);
+    }
+}
+
+function appendReferences(lines, references) {
+    if (Array.isArray(references) && references.length) {
+        lines.push(`  Evidence chunk IDs: ${references.join(", ")}`);
+    }
+}
+
+function formatTimestamp(value) {
+    if (!value) return "Time unavailable";
+    const timestamp = new Date(value);
+    return Number.isNaN(timestamp.getTime()) ? String(value) : timestamp.toLocaleString();
+}
+
+function addMessage(role, text) {
+    const messages = document.getElementById("messages");
+    const wrapper = document.createElement("div");
+    wrapper.className = "message " +
+        (role === "user" ? "user-message" : "assistant-message");
+
+    if (role === "assistant") {
+        const label = document.createElement("div");
+
+        label.className = "assistant-label";
+        label.textContent = "✦ OMNIX";
+
+        wrapper.appendChild(label);
+    }
+
+    const content = document.createElement("div");
+    content.className = "message-content";
+    content.textContent = text;
+
+    wrapper.appendChild(content);
+
+    if (role === "assistant") {
+
+        const copy = document.createElement("button");
+
+        copy.className = "copy-btn";
+        copy.textContent = "▢ Copy";
+
+        copy.onclick = async () => {
+            try {
+                await navigator.clipboard.writeText(content.textContent);
+                copy.textContent = "✓ Copied";
+
+                setTimeout(() => {
+                    copy.textContent = "▢ Copy";
+                }, 1500);
+
+            } catch {
+                copy.textContent = "Copy unavailable";
+            }
+        };
+
+        wrapper.appendChild(copy);
+    }
+
+    messages.appendChild(wrapper);
+    wrapper.scrollIntoView({
+        behavior: "smooth",
+        block: "end"
+    });
+    return content;
+}
+
+function newChat() {
+    if (requestInProgress) return;
+    document.getElementById("messages").replaceChildren();
+    document.getElementById("messages").style.display = "none";
+    document.getElementById("welcome").style.display = "flex";
+    document.getElementById("welcomeInput").value = "";
+    document.getElementById("chatInput").value = "";
+    document.getElementById("filtersForm").reset();
+    document.body.classList.remove("chat-started");
+    updateButton("welcomeInput", "welcomeSend");
+    updateButton("chatInput", "chatSend");
+}
+
+</script>
+
+</body>
+</html>

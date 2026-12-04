@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -22,16 +23,24 @@ public class OnDemandLogIngestionController {
     private static final DateTimeFormatter INDEX_DATE = DateTimeFormatter.ofPattern("uuuu.MM.dd");
 
     private final LogIngestionService ingestionService;
+    private final CheckpointService checkpointService;
     private final String indexPrefix;
     private final String timeField;
 
     public OnDemandLogIngestionController(
             LogIngestionService ingestionService,
+            CheckpointService checkpointService,
             @Value("${mosip.elasticsearch.daily-index-prefix:logstash-}") String indexPrefix,
             @Value("${mosip.elasticsearch.daily-time-field:@timestamp}") String timeField) {
         this.ingestionService = ingestionService;
+        this.checkpointService = checkpointService;
         this.indexPrefix = indexPrefix;
         this.timeField = timeField;
+    }
+
+    @GetMapping("/ingest/checkpoints")
+    public List<CheckpointService.DailyIndexStatus> listDailyIndexStatuses() {
+        return checkpointService.getDailyIndexStatuses(indexPrefix);
     }
 
     @PostMapping("/ingest")

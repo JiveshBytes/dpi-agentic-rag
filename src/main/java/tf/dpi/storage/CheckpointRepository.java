@@ -1,6 +1,7 @@
 package tf.dpi.storage;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +20,9 @@ import tf.dpi.model.IngestionCheckpoint;
 public interface CheckpointRepository extends JpaRepository<IngestionCheckpoint, UUID> {
 
     Optional<IngestionCheckpoint> findByStageAndSourceIndex(String stage, String sourceIndex);
+
+    List<IngestionCheckpoint> findAllByStageAndSourceIndexStartingWithOrderBySourceIndexAsc(
+            String stage, String sourceIndexPrefix);
 
     @Modifying
     @Query(value = """

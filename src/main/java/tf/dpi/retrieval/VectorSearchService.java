@@ -1,11 +1,11 @@
 package tf.dpi.retrieval;
 
-import tf.dpi.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import tf.dpi.storage.LogChunkRepository;
-
+import tf.dpi.retrieval.LogChunkFilters;
+import tf.dpi.storage.LogEmbeddingRepository;
 import tf.dpi.model.SearchResult;
 
 import java.util.List;
@@ -16,18 +16,25 @@ import java.util.List;
 @Service
 public class VectorSearchService {
 
-    private final EmbeddingModel embeddingModel;
-    private final LogChunkRepository chunkRepository;
+    private final LogEmbeddingRepository embeddingRepository;
+    private final int expectedDimensions;
 
     @Autowired
-    public VectorSearchService(EmbeddingModel embeddingModel,
-                               LogChunkRepository chunkRepository) {
-        this.embeddingModel = embeddingModel;
-        this.chunkRepository = chunkRepository;
+    public VectorSearchService(
+            LogEmbeddingRepository embeddingRepository,
+            @Value("${mosip.embedding.dimensions:768}") int expectedDimensions) {
+        this.embeddingRepository = embeddingRepository;
+        this.expectedDimensions = expectedDimensions;
     }
 
-    public List<SearchResult> search(float[] queryVector, Object filters, int topK) {
-        // Perform cosine-similarity search against pgvector column
-        return List.of();
+    public List<SearchResult> search(float[] queryVector, LogChunkFilters filters, int topK) {
+        if (queryVector == null || queryVector.length != expectedDimensions) {
+            throw new IllegalStateException("Query embedding must contain "
+                    + expectedDimensions + " dimensions.");
+        }
+        if (topK < 1) {
+            throw new IllegalArgumentException("topK must be at least one.");
+        }
+        return embeddingRepository.searchSimilar(queryVector, filters, topK);
     }
 }

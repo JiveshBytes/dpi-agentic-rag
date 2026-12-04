@@ -102,7 +102,7 @@ public class LogIngestionService {
 
             try {
                 long dayLogsFetched;
-                try (PipelineRunner pipeline = new PipelineRunner(index)) {
+                try (PipelineRunner pipeline = new PipelineRunner(index, true)) {
                     dayLogsFetched = logReader.streamLogsForDateRange(
                             date, date, indexPrefix, timeField, pipeline::processLogs);
                     pipeline.complete();
@@ -140,7 +140,8 @@ public class LogIngestionService {
         }
     }
 
-    private List<LogChunk> embedSavedChunks(List<LogChunk> savedChunks, int batchNumber, int totalBatches) {
+    private List<LogChunk> embedSavedChunks(
+            List<LogChunk> savedChunks, int batchNumber, int totalBatches, boolean failOnEmbeddingError) {
         if (savedChunks.isEmpty()) {
             return savedChunks;
         }
@@ -152,6 +153,10 @@ public class LogIngestionService {
             log.error("Pipeline batch {}/{} saved {} chunks, but embedding failed. "
                     + "The scheduled embedding job will retry unembedded chunks.",
                     batchNumber, totalBatches, savedChunks.size(), ex);
+            if (failOnEmbeddingError) {
+                throw new IllegalStateException(
+                        "On-demand embedding failed for pipeline batch " + batchNumber + ".", ex);
+            }
         }
         return savedChunks;
     }
@@ -218,6 +223,7 @@ public class LogIngestionService {
 
     private final class PipelineRunner implements AutoCloseable {
         private final String sourceIndex;
+        private final boolean failOnEmbeddingError;
         private final ExecutorService maskingExecutor = Executors.newSingleThreadExecutor();
         private final ExecutorService chunkingExecutor = Executors.newSingleThreadExecutor();
         private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor();
@@ -226,11 +232,12 @@ public class LogIngestionService {
         private boolean succeeded;
 
         private PipelineRunner() {
-            this(null);
+            this(null, false);
         }
 
-        private PipelineRunner(String sourceIndex) {
+        private PipelineRunner(String sourceIndex, boolean failOnEmbeddingError) {
             this.sourceIndex = sourceIndex;
+            this.failOnEmbeddingError = failOnEmbeddingError;
         }
 
         private void processLogs(List<LogEntry> logs) {
@@ -263,7 +270,8 @@ public class LogIngestionService {
                                 log.info("Pipeline batch {} saved {} chunks", batchNumber, saved.size());
                                 return saved;
                             }, storageExecutor)
-                            .thenApplyAsync(saved -> embedSavedChunks(saved, batchNumber, batches.size()),
+                            .thenApplyAsync(saved -> embedSavedChunks(
+                                            saved, batchNumber, batches.size(), failOnEmbeddingError),
                                     embeddingExecutor);
                     inFlight.addLast(future);
                     if (inFlight.size() >= maxInFlightBatches) {

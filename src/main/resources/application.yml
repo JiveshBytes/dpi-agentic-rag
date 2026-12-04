@@ -39,20 +39,25 @@ spring:
       cluster-nodes: localhost:9200
   ai:
     ollama:
-      base-url: http://localhost:11434
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       embedding:
         model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+      chat:
+        options:
+          model: ${OLLAMA_CHAT_MODEL:qwen3-coder:30b}
+          temperature: ${OLLAMA_CHAT_TEMPERATURE:0.1}
+          format: json
 
 mosip:
   stage: ${MOSIP_STAGE:local}
   elasticsearch:
     hosts: http://localhost:9200
-    kibana-url: ${KIBANA_URL:https://kibana.nsis.nira.go.ug}
+    kibana-url: ${KIBANA_URL:https://kibana-preprod.nsis.nira.go.ug}
     kibana-space: ${KIBANA_SPACE:}
     api-key: ${KIBANA_API_KEY:}
     username: ${KIBANA_USER:elastic}
     password: ${KIBANA_PASSWORD:elastic@123}
-    index: ${KIBANA_INDEX:prod.master.zone}
+    index: ${KIBANA_INDEX:preprod.master.machine_master}
     time-field: ${KIBANA_TIME_FIELD:cr_dtimes}
     daily-index-prefix: ${KIBANA_DAILY_INDEX_PREFIX:logstash-}
     daily-time-field: ${KIBANA_DAILY_TIME_FIELD:@timestamp}
@@ -62,8 +67,8 @@ mosip:
     socket-timeout: 30000
 
   ollama:
-    host: http://localhost:11434
-    chat-model: llama3
+    host: ${OLLAMA_BASE_URL:http://localhost:11434}
+    chat-model: ${OLLAMA_CHAT_MODEL:qwen3-coder:30b}
     embedding-model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
     request-timeout-seconds: ${OLLAMA_REQUEST_TIMEOUT_SECONDS:300}
     max-retries: ${OLLAMA_MAX_RETRIES:2}
@@ -71,6 +76,10 @@ mosip:
   embedding:
     dimensions: 768
     batch-size: ${EMBEDDING_BATCH_SIZE:1}
+
+  rag:
+    default-top-k: ${RAG_DEFAULT_TOP_K:5}
+    max-top-k: ${RAG_MAX_TOP_K:20}
 
   chunking:
     max-chunk-size: 512

@@ -12,6 +12,8 @@ public class SearchRequest {
     private String serviceName;
     private String traceId;
     private String logLevel;
+    private String errorType;
+    private String sourceIndex;
     private Instant startTime;
     private Instant endTime;
     private int topK = 10;
@@ -28,6 +30,10 @@ public class SearchRequest {
     public void setTraceId(String traceId) { this.traceId = traceId; }
     public String getLogLevel() { return logLevel; }
     public void setLogLevel(String logLevel) { this.logLevel = logLevel; }
+    public String getErrorType() { return errorType; }
+    public void setErrorType(String errorType) { this.errorType = errorType; }
+    public String getSourceIndex() { return sourceIndex; }
+    public void setSourceIndex(String sourceIndex) { this.sourceIndex = sourceIndex; }
     public Instant getStartTime() { return startTime; }
     public void setStartTime(Instant startTime) { this.startTime = startTime; }
     public Instant getEndTime() { return endTime; }
